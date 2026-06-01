@@ -1,0 +1,1428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lipsy — Seizure Detection</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #f8fafc;
+            --sidebar-bg: #ffffff;
+            --card-bg: #ffffff;
+            --border: #e2e8f0;
+            --border-light: #f1f5f9;
+            --text-primary: #0f172a;
+            --text-secondary: #475569;
+            --text-muted: #94a3b8;
+            --accent: #2563eb;
+            --accent-hover: #1d4ed8;
+            --accent-light: #eff6ff;
+            --accent-ultra-light: #f8faff;
+            --blue: #3b82f6;
+            --blue-light: #dbeafe;
+            --green: #10b981;
+            --green-light: #d1fae5;
+            --green-bg: #ecfdf5;
+            --amber: #f59e0b;
+            --amber-light: #fef3c7;
+            --amber-bg: #fffbeb;
+            --red: #ef4444;
+            --red-light: #fecaca;
+            --red-bg: #fef2f2;
+            --purple: #8b5cf6;
+            --purple-light: #ede9fe;
+            --purple-bg: #f5f3ff;
+            --radius: 12px;
+            --radius-sm: 8px;
+            --radius-lg: 16px;
+            --shadow-xs: 0 1px 2px rgba(0,0,0,0.04);
+            --shadow-sm: 0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04);
+            --shadow: 0 4px 6px -1px rgba(0,0,0,0.07), 0 2px 4px -1px rgba(0,0,0,0.04);
+            --shadow-md: 0 10px 15px -3px rgba(0,0,0,0.08), 0 4px 6px -2px rgba(0,0,0,0.04);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: var(--bg);
+            color: var(--text-primary);
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* ─── SIGN IN OVERLAY ─── */
+        .signin-overlay {
+            position: fixed; inset: 0; background: #f0f4f8; z-index: 1000;
+            display: flex; align-items: center; justify-content: center;
+            transition: opacity 0.4s ease, transform 0.4s ease;
+        }
+        .signin-overlay.hidden { opacity: 0; pointer-events: none; transform: scale(1.02); }
+        .signin-card {
+            background: #fff; border-radius: 16px; padding: 44px 40px; width: 400px; max-width: 90vw;
+            box-shadow: 0 4px 24px rgba(0,0,0,0.08); text-align: center;
+        }
+        .signin-logo { font-size: 28px; font-weight: 800; color: var(--accent); letter-spacing: -0.5px; margin-bottom: 4px; }
+        .signin-tagline { font-size: 13px; color: var(--text-muted); margin-bottom: 32px; }
+        .signin-title { font-size: 20px; font-weight: 700; color: var(--text-primary); margin-bottom: 6px; }
+        .signin-subtitle { font-size: 13px; color: var(--text-secondary); margin-bottom: 28px; line-height: 1.5; }
+        .google-btn {
+            display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%;
+            padding: 13px 24px; border: 1px solid var(--border); border-radius: 10px; background: #fff;
+            font-size: 14px; font-weight: 500; color: var(--text-primary); cursor: pointer;
+            font-family: inherit; transition: all 0.2s; box-shadow: var(--shadow-xs);
+        }
+        .google-btn:hover { background: var(--bg); box-shadow: var(--shadow-sm); }
+        .google-btn:active { transform: scale(0.99); }
+        .google-icon { width: 20px; height: 20px; }
+        .signin-divider { display: flex; align-items: center; gap: 16px; margin: 20px 0; color: var(--text-muted); font-size: 12px; }
+        .signin-divider::before, .signin-divider::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+        .signin-email-input {
+            width: 100%; padding: 12px 16px; border: 1px solid var(--border); border-radius: 10px;
+            font-size: 14px; font-family: inherit; color: var(--text-primary); outline: none;
+            transition: border-color 0.2s; margin-bottom: 10px;
+        }
+        .signin-email-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37,99,235,0.1); }
+        .signin-email-input::placeholder { color: var(--text-muted); }
+        .signin-submit {
+            width: 100%; padding: 12px 24px; border: none; border-radius: 10px; background: var(--accent);
+            color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; font-family: inherit; transition: all 0.2s;
+        }
+        .signin-submit:hover { background: var(--accent-hover); }
+        .signin-footer { margin-top: 24px; font-size: 11px; color: var(--text-muted); line-height: 1.6; }
+        .signin-footer a { color: var(--accent); text-decoration: none; }
+        .phone-connect-note {
+            margin-top: 18px; padding: 12px 14px; background: var(--accent-light); border-radius: 10px;
+            font-size: 12px; color: var(--accent); line-height: 1.5; display: flex; align-items: flex-start; gap: 10px; text-align: left;
+        }
+        .phone-connect-note svg { flex-shrink: 0; margin-top: 1px; }
+        .signin-error { margin-top: 10px; font-size: 12px; color: var(--red); display: none; }
+        .google-setup-steps { text-align: left; margin: 16px 0 20px; display: flex; flex-direction: column; gap: 12px; }
+        .setup-step { display: flex; align-items: flex-start; gap: 12px; }
+        .setup-step-num {
+            width: 24px; height: 24px; border-radius: 50%; background: var(--accent-light); color: var(--accent);
+            font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+        }
+        .setup-step-text { font-size: 13px; color: var(--text-secondary); line-height: 1.5; }
+        .setup-step-text a { color: var(--accent); text-decoration: none; font-weight: 500; }
+        .setup-step-text code { background: var(--bg); padding: 2px 6px; border-radius: 4px; font-size: 12px; }
+        .signin-back-link {
+            display: inline-flex; align-items: center; gap: 4px; margin-top: 20px; padding: 8px 16px;
+            border: none; background: none; color: var(--text-muted); font-size: 13px; font-family: inherit; cursor: pointer;
+        }
+        .signin-back-link:hover { color: var(--accent); }
+
+        /* ─── LEFT SIDEBAR ─── */
+        .sidebar {
+            width: 220px; min-width: 220px; background: var(--sidebar-bg); border-right: 1px solid var(--border);
+            display: flex; flex-direction: column; z-index: 10;
+        }
+        .sidebar-brand { padding: 24px 24px 8px; display: flex; align-items: center; gap: 10px; }
+        .sidebar-brand-icon {
+            width: 34px; height: 34px; background: var(--accent); border-radius: 9px;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .sidebar-brand-icon svg { width: 18px; height: 18px; }
+        .sidebar-brand-text { font-size: 20px; font-weight: 800; color: var(--accent); letter-spacing: -0.5px; }
+        .sidebar-section-label {
+            padding: 24px 24px 8px; font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px;
+            color: var(--text-muted); font-weight: 600;
+        }
+        .sidebar-nav { flex: 1; padding: 0 12px; }
+        .nav-item {
+            display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin-bottom: 2px;
+            border-radius: var(--radius-sm); font-size: 14px; font-weight: 450; color: var(--text-secondary);
+            cursor: pointer; transition: all 0.15s; border: none; background: none; width: 100%;
+            text-align: left; font-family: inherit; user-select: none;
+        }
+        .nav-item:hover { background: var(--bg); color: var(--text-primary); }
+        .nav-item.active { background: var(--accent-light); color: var(--accent); font-weight: 600; }
+        .nav-icon { width: 18px; height: 18px; opacity: 0.6; flex-shrink: 0; }
+        .nav-item.active .nav-icon { opacity: 1; }
+        .sidebar-footer { padding: 12px; border-top: 1px solid var(--border); }
+        .sidebar-user { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--radius-sm); cursor: pointer; transition: background 0.15s; }
+        .sidebar-user:hover { background: var(--bg); }
+        .sidebar-user-avatar {
+            width: 32px; height: 32px; border-radius: 50%; background: var(--accent);
+            display: flex; align-items: center; justify-content: center; color: #fff; font-size: 13px; font-weight: 600; overflow: hidden;
+        }
+        .sidebar-user-avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+        .sidebar-user-info { flex: 1; min-width: 0; }
+        .sidebar-user-name { font-size: 13px; font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .sidebar-user-email { font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+        /* ─── MAIN AREA ─── */
+        .main-wrap { flex: 1; display: flex; flex-direction: column; overflow: hidden; min-width: 0; }
+        .topbar {
+            height: 56px; min-height: 56px; background: var(--sidebar-bg); border-bottom: 1px solid var(--border);
+            display: flex; align-items: center; padding: 0 28px; gap: 16px;
+        }
+        .topbar-title { font-size: 15px; font-weight: 700; color: var(--text-primary); }
+        .topbar-spacer { flex: 1; }
+        .topbar-status { display: flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 20px; font-size: 12px; font-weight: 600; }
+        .topbar-status.live { background: var(--green-bg); color: var(--green); }
+        .topbar-status.offline { background: var(--red-bg); color: var(--red); }
+        .topbar-status-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: blink 2s ease infinite; }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+        .content-chat-wrap { flex: 1; display: flex; overflow: hidden; }
+        .content-area { flex: 1; overflow-y: auto; padding: 20px 24px 60px; min-width: 0; }
+        .page { display: none; }
+        .page.active { display: block; }
+
+        /* ─── CARDS ─── */
+        .card {
+            background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius);
+            padding: 20px 24px; margin-bottom: 16px; box-shadow: var(--shadow-xs); min-width: 0; overflow: hidden;
+        }
+        .card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; gap: 12px; }
+        .card-title { font-size: 13px; font-weight: 600; color: var(--text-primary); white-space: nowrap; }
+        .card-subtitle { font-size: 12px; color: var(--text-muted); font-weight: 400; white-space: nowrap; }
+        .card-action {
+            padding: 7px 16px; border-radius: var(--radius-sm); border: 1px solid var(--border);
+            background: var(--card-bg); font-size: 12px; font-weight: 500; cursor: pointer;
+            color: var(--text-primary); transition: all 0.15s; font-family: inherit;
+        }
+        .card-action:hover { background: var(--bg); border-color: #cbd5e1; }
+        .card-action.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+        .card-action.primary:hover { background: var(--accent-hover); }
+
+        /* ─── GRID ─── */
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+        .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+        .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+
+        /* ─── STAT CARDS ─── */
+        .stat-card {
+            background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius);
+            padding: 18px 20px; box-shadow: var(--shadow-xs); position: relative; overflow: hidden;
+        }
+        .stat-label {
+            font-size: 11px; font-weight: 500; color: var(--text-muted); text-transform: uppercase;
+            letter-spacing: 0.5px; margin-bottom: 10px; display: flex; align-items: center; gap: 6px;
+        }
+        .stat-label-icon { width: 14px; height: 14px; opacity: 0.4; }
+        .stat-value { font-size: 28px; font-weight: 700; line-height: 1; color: var(--text-primary); letter-spacing: -0.5px; }
+        .stat-value.blue { color: var(--accent); }
+        .stat-value.green { color: var(--green); }
+        .stat-value.amber { color: var(--amber); }
+        .stat-value.red { color: var(--red); }
+        .stat-value.purple { color: var(--purple); }
+        .stat-sub { font-size: 12px; color: var(--text-muted); margin-top: 6px; }
+
+        /* ─── STATE PILL ─── */
+        .state-pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 20px; font-size: 12px; font-weight: 600; }
+        .state-pill::before { content: ''; width: 7px; height: 7px; border-radius: 50%; }
+        .pill-normal { background: var(--green-bg); color: #059669; }
+        .pill-normal::before { background: var(--green); }
+        .pill-suspected { background: var(--amber-bg); color: #d97706; }
+        .pill-suspected::before { background: var(--amber); }
+        .pill-triggered { background: var(--red-bg); color: #dc2626; animation: pulse-bg 1.5s infinite; }
+        .pill-triggered::before { background: var(--red); }
+        .pill-cooldown { background: var(--accent-light); color: var(--accent); }
+        .pill-cooldown::before { background: var(--accent); }
+        @keyframes pulse-bg { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
+
+        /* ─── HEALTH METRICS ─── */
+        .metric-row { display: flex; justify-content: space-between; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--border-light); }
+        .metric-row:last-child { border-bottom: none; }
+        .metric-name { font-size: 13px; color: var(--text-secondary); }
+        .metric-val { font-size: 13px; font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 6px; }
+        .metric-val .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; }
+        .dot-green { background: var(--green); }
+        .dot-red { background: var(--red); }
+        .dot-amber { background: var(--amber); }
+        .dot-blue { background: var(--accent); }
+
+        /* ─── CHART ─── */
+        .chart-box { position: relative; height: 240px; }
+        .chart-box-lg { position: relative; height: 300px; }
+
+        /* ─── EVENT LIST ─── */
+        .event-row {
+            display: flex; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--border-light);
+            cursor: pointer; transition: background 0.1s; margin: 0 -24px; padding-left: 24px; padding-right: 24px;
+        }
+        .event-row:hover { background: var(--bg); }
+        .event-row:last-child { border-bottom: none; }
+        .event-dot { width: 8px; height: 8px; border-radius: 50%; margin-right: 14px; flex-shrink: 0; }
+        .event-info { flex: 1; min-width: 0; }
+        .event-title { font-size: 13px; font-weight: 500; color: var(--text-primary); }
+        .event-meta { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+        .event-badge { padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; margin-left: 8px; }
+        .badge-false-alarm { background: var(--amber-bg); color: #b45309; }
+        .badge-trigger { background: var(--red-bg); color: #dc2626; }
+
+        /* ─── CONTROLS ─── */
+        .controls-section { display: flex; flex-direction: column; gap: 12px; }
+        .controls-row { display: flex; gap: 8px; }
+        .ctrl-btn {
+            flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px;
+            padding: 11px 16px; border-radius: var(--radius-sm); border: 1px solid var(--border);
+            background: var(--card-bg); font-size: 13px; font-weight: 500; cursor: pointer;
+            transition: all 0.15s; font-family: inherit; color: var(--text-secondary);
+        }
+        .ctrl-btn:hover { background: var(--bg); border-color: #cbd5e1; color: var(--text-primary); }
+        .ctrl-btn:active { transform: scale(0.98); }
+        .ctrl-btn svg { width: 16px; height: 16px; flex-shrink: 0; }
+        .ctrl-btn.ctrl-start { background: var(--accent); color: #fff; border-color: var(--accent); }
+        .ctrl-btn.ctrl-start:hover { background: var(--accent-hover); color: #fff; }
+        .ctrl-btn.ctrl-stop { border-color: var(--red-light); color: var(--red); }
+        .ctrl-btn.ctrl-stop:hover { background: var(--red-bg); }
+        .ctrl-btn.ctrl-alert { border-color: var(--blue-light); color: var(--accent); }
+        .ctrl-btn.ctrl-alert:hover { background: var(--accent-light); }
+
+        /* ─── MEDICATION ─── */
+        .med-row { display: flex; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border-light); gap: 12px; }
+        .med-row:last-child { border-bottom: none; }
+        .med-icon { width: 32px; height: 32px; border-radius: 8px; background: var(--purple-bg); color: var(--purple); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+        .med-info { flex: 1; }
+        .med-name { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+        .med-detail { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+        .med-time { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+        .med-form { display: flex; gap: 8px; margin-top: 12px; }
+        .med-form input {
+            flex: 1; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+            font-size: 13px; font-family: inherit; outline: none; transition: border-color 0.2s;
+        }
+        .med-form input:focus { border-color: var(--accent); }
+        .med-form button {
+            padding: 8px 16px; background: var(--accent); color: #fff; border: none; border-radius: var(--radius-sm);
+            font-size: 12px; font-weight: 600; cursor: pointer; font-family: inherit; white-space: nowrap;
+        }
+        .med-form button:hover { background: var(--accent-hover); }
+
+        /* ─── MAP ─── */
+        #locationMap { height: 260px; border-radius: var(--radius-sm); z-index: 0; }
+        .map-meta { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12px; color: var(--text-muted); }
+        .map-meta-icon { width: 14px; height: 14px; opacity: 0.5; }
+        .map-address { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .map-coords { font-family: 'SF Mono', SFMono-Regular, ui-monospace, monospace; font-size: 11px; color: var(--text-muted); }
+
+        /* ─── RIGHT CHAT SIDEBAR ─── */
+        .chat-panel {
+            width: 300px; min-width: 300px; background: var(--sidebar-bg); border-left: 1px solid var(--border);
+            display: flex; flex-direction: column; height: 100%;
+        }
+        .chat-head { padding: 16px 16px 4px; }
+        .chat-head-title { font-size: 13px; font-weight: 700; color: var(--text-primary); margin-bottom: 3px; display: flex; align-items: center; gap: 8px; }
+        .chat-head-text { font-size: 12px; color: var(--text-muted); line-height: 1.4; }
+        .ai-badge {
+            display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; border-radius: 10px;
+            font-size: 10px; font-weight: 600; letter-spacing: 0.3px;
+        }
+        .ai-badge.dedalus { background: #fef3c7; color: #92400e; }
+        .ai-badge.local { background: var(--bg); color: var(--text-muted); }
+        .chat-suggestions { padding: 8px 12px 6px; flex-shrink: 0; display: flex; flex-wrap: wrap; gap: 5px; }
+        .sug-btn {
+            display: inline-block; padding: 5px 11px; background: var(--bg); border: 1px solid var(--border);
+            border-radius: 20px; font-size: 11px; color: var(--text-secondary); cursor: pointer;
+            font-family: inherit; transition: all 0.15s; font-weight: 500; white-space: nowrap;
+        }
+        .sug-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-light); }
+        .chat-messages { flex: 1; min-height: 80px; overflow-y: auto; padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
+        .msg { padding: 10px 14px; border-radius: 14px; font-size: 13px; line-height: 1.55; max-width: 90%; white-space: pre-line; }
+        .msg.bot { background: var(--bg); color: var(--text-primary); align-self: flex-start; border-bottom-left-radius: 4px; }
+        .msg.user { background: var(--accent); color: #fff; align-self: flex-end; border-bottom-right-radius: 4px; }
+        .msg.typing { background: var(--bg); color: var(--text-muted); align-self: flex-start; border-bottom-left-radius: 4px; font-style: italic; }
+        .msg .source-tag { display: block; font-size: 10px; margin-top: 6px; opacity: 0.6; font-style: italic; }
+        .chat-input-area { padding: 10px 12px; border-top: 1px solid var(--border); flex-shrink: 0; }
+        .chat-input-row {
+            display: flex; align-items: center; gap: 8px; background: var(--bg); border: 1px solid var(--border);
+            border-radius: 24px; padding: 4px 4px 4px 16px; transition: border-color 0.2s;
+        }
+        .chat-input-row:focus-within { border-color: var(--accent); }
+        .chat-input-row input { flex: 1; border: none; background: transparent; font-size: 13px; outline: none; font-family: inherit; color: var(--text-primary); }
+        .chat-input-row input::placeholder { color: var(--text-muted); }
+        .chat-send {
+            width: 32px; height: 32px; border-radius: 50%; background: var(--accent); color: #fff;
+            border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+        }
+        .chat-send:hover { background: var(--accent-hover); }
+
+        /* ─── SETTINGS PAGE ─── */
+        .settings-section { margin-bottom: 8px; }
+        .settings-section-title { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-muted); margin-bottom: 12px; padding: 0 4px; font-weight: 600; }
+        .setting-row { display: flex; justify-content: space-between; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--border-light); }
+        .setting-row:last-child { border-bottom: none; }
+        .setting-label { font-size: 14px; color: var(--text-primary); font-weight: 500; }
+        .setting-desc { font-size: 12px; color: var(--text-muted); margin-top: 3px; }
+        .setting-desc a { color: var(--accent); text-decoration: none; }
+        .setting-input {
+            padding: 8px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+            font-size: 13px; width: 130px; text-align: right; font-family: inherit; color: var(--text-primary);
+            background: var(--bg); transition: border-color 0.2s;
+        }
+        .setting-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37,99,235,0.08); }
+        .toggle-switch { position: relative; width: 44px; height: 24px; background: #cbd5e1; border-radius: 12px; cursor: pointer; transition: background 0.2s; }
+        .toggle-switch.on { background: var(--accent); }
+        .toggle-switch::after {
+            content: ''; position: absolute; width: 20px; height: 20px; background: #fff; border-radius: 50%;
+            top: 2px; left: 2px; transition: transform 0.2s; box-shadow: 0 1px 3px rgba(0,0,0,0.15);
+        }
+        .toggle-switch.on::after { transform: translateX(20px); }
+        .account-card { display: flex; align-items: center; gap: 16px; padding: 16px 0; }
+        .account-avatar { width: 48px; height: 48px; border-radius: 50%; background: var(--accent); display: flex; align-items: center; justify-content: center; color: #fff; font-size: 20px; font-weight: 700; overflow: hidden; flex-shrink: 0; }
+        .account-avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+        .account-info { flex: 1; }
+        .account-name { font-size: 15px; font-weight: 600; color: var(--text-primary); }
+        .account-email { font-size: 13px; color: var(--text-muted); margin-top: 2px; }
+        .account-badge { margin-top: 6px; display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; background: var(--accent-light); color: var(--accent); border-radius: 12px; font-size: 11px; font-weight: 600; }
+
+        /* ─── LOGS PAGE ─── */
+        .log-summary-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+        .log-summary-card { background: var(--bg); border-radius: var(--radius-sm); padding: 14px 16px; text-align: center; }
+        .log-summary-num { font-size: 22px; font-weight: 700; color: var(--text-primary); line-height: 1; }
+        .log-summary-label { font-size: 11px; color: var(--text-muted); margin-top: 4px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 500; }
+        .log-toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; }
+        .log-search {
+            flex: 1; min-width: 180px; padding: 8px 14px 8px 36px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+            font-size: 13px; font-family: inherit; outline: none; background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cline x1='21' y1='21' x2='16.65' y2='16.65'/%3E%3C/svg%3E") no-repeat 12px center;
+            transition: border-color 0.2s;
+        }
+        .log-search:focus { border-color: var(--accent); }
+        .log-table { width: 100%; border-collapse: collapse; }
+        .log-table th { text-align: left; font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+        .log-table td { padding: 10px 12px; font-size: 13px; border-bottom: 1px solid var(--border-light); color: var(--text-primary); }
+        .log-table tr:hover td { background: var(--bg); }
+        .log-level { display: inline-block; padding: 2px 10px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+        .level-info { background: var(--accent-light); color: var(--accent); }
+        .level-warn { background: var(--amber-bg); color: #d97706; }
+        .level-error { background: var(--red-bg); color: #dc2626; }
+        .level-trigger { background: var(--red-bg); color: #dc2626; }
+        .level-medical { background: var(--purple-bg); color: var(--purple); }
+        .log-filters { display: flex; gap: 8px; }
+        .filter-chip {
+            padding: 6px 14px; border-radius: 20px; border: 1px solid var(--border); background: var(--card-bg);
+            font-size: 12px; cursor: pointer; font-family: inherit; color: var(--text-secondary); transition: all 0.15s; font-weight: 500;
+        }
+        .filter-chip:hover { border-color: var(--accent); color: var(--accent); }
+        .filter-chip.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+        /* ─── ANALYTICS PAGE ─── */
+        .trend-badge {
+            display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 12px;
+            font-size: 11px; font-weight: 600;
+        }
+        .trend-up { background: var(--red-bg); color: var(--red); }
+        .trend-down { background: var(--green-bg); color: var(--green); }
+        .trend-stable { background: var(--bg); color: var(--text-muted); }
+        .dist-bar-wrap { margin-bottom: 12px; }
+        .dist-bar-label { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; }
+        .dist-bar-label span:first-child { color: var(--text-secondary); font-weight: 500; }
+        .dist-bar-label span:last-child { color: var(--text-muted); }
+        .dist-bar { height: 8px; background: var(--bg); border-radius: 4px; overflow: hidden; }
+        .dist-bar-fill { height: 100%; border-radius: 4px; transition: width 0.5s ease; }
+
+        .empty { text-align: center; padding: 40px 20px; color: var(--text-muted); font-size: 13px; }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #cbd5e1; }
+
+        @media (max-width: 1200px) { .grid-4 { grid-template-columns: repeat(2, 1fr); } .chat-panel { display: none; } }
+        @media (max-width: 900px) { .sidebar { display: none; } .grid-2 { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+
+<!-- ═══ SIGN-IN OVERLAY ═══ -->
+<div class="signin-overlay" id="signinOverlay">
+    <div class="signin-card" id="signinStep1">
+        <div class="signin-logo">lipsy</div>
+        <div class="signin-tagline">Seizure Detection System</div>
+        <div class="signin-title">Welcome back</div>
+        <div class="signin-subtitle">Sign in to access your monitoring dashboard and sync with your phone app.</div>
+        <button class="google-btn" onclick="googleSignIn()">
+            <svg class="google-icon" viewBox="0 0 24 24"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" fill="#4285F4"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/></svg>
+            Continue with Google
+        </button>
+        <div id="signinError" class="signin-error"></div>
+        <div class="signin-divider">or</div>
+        <input type="email" class="signin-email-input" id="signinEmail" placeholder="Enter your email">
+        <button class="signin-submit" onclick="emailSignIn()">Continue with Email</button>
+        <div class="phone-connect-note">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+            <span>Your account syncs with the <strong>Lipsy mobile app</strong> for alerts, GPS tracking, and emergency calls.</span>
+        </div>
+        <div class="signin-footer">By continuing, you agree to our <a href="#">Terms of Service</a> and <a href="#">Privacy Policy</a>.</div>
+    </div>
+    <div class="signin-card" id="signinStep2" style="display:none">
+        <div class="signin-logo">lipsy</div>
+        <div class="signin-tagline">Seizure Detection System</div>
+        <div class="signin-title">Connect Google Sign-In</div>
+        <div class="signin-subtitle">To use Google authentication, you need a Google OAuth Client ID. This is a one-time setup.</div>
+        <div class="google-setup-steps">
+            <div class="setup-step"><div class="setup-step-num">1</div><div class="setup-step-text">Go to <a href="https://console.cloud.google.com/apis/credentials" target="_blank">Google Cloud Console</a> and create an OAuth 2.0 Client ID</div></div>
+            <div class="setup-step"><div class="setup-step-num">2</div><div class="setup-step-text">Set the authorized JavaScript origin to <code>http://localhost:8000</code></div></div>
+            <div class="setup-step"><div class="setup-step-num">3</div><div class="setup-step-text">Paste your Client ID below</div></div>
+        </div>
+        <input type="text" class="signin-email-input" id="googleClientIdInput" placeholder="xxxx.apps.googleusercontent.com" style="font-size:13px;margin-top:4px">
+        <button class="signin-submit" onclick="saveGoogleClientId()">Save &amp; Sign In with Google</button>
+        <div id="setupError" class="signin-error"></div>
+        <button class="signin-back-link" onclick="showSigninStep(1)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+            Back to sign in
+        </button>
+    </div>
+</div>
+
+<!-- ═══ LEFT SIDEBAR ═══ -->
+<nav class="sidebar">
+    <div class="sidebar-brand">
+        <div class="sidebar-brand-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+        </div>
+        <span class="sidebar-brand-text">lipsy</span>
+    </div>
+    <div class="sidebar-section-label">Menu</div>
+    <div class="sidebar-nav">
+        <button class="nav-item active" data-page="dashboard" onclick="showPage('dashboard', this)">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+            Dashboard
+        </button>
+        <button class="nav-item" data-page="analytics" onclick="showPage('analytics', this)">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            Analytics
+        </button>
+        <button class="nav-item" data-page="logs" onclick="showPage('logs', this)">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            System Logs
+        </button>
+        <button class="nav-item" data-page="settings" onclick="showPage('settings', this)">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            Settings
+        </button>
+    </div>
+    <div class="sidebar-footer">
+        <div class="sidebar-user" id="sidebarUser" onclick="showPage('settings')">
+            <div class="sidebar-user-avatar" id="sidebarAvatar">L</div>
+            <div class="sidebar-user-info">
+                <div class="sidebar-user-name" id="sidebarUserName">User</div>
+                <div class="sidebar-user-email" id="sidebarUserEmail">Not signed in</div>
+            </div>
+        </div>
+    </div>
+</nav>
+
+<!-- ═══ MAIN ═══ -->
+<div class="main-wrap">
+    <header class="topbar">
+        <div class="topbar-title" id="pageTitle">Dashboard</div>
+        <div class="topbar-spacer"></div>
+        <div class="topbar-status live" id="topbarStatus">
+            <div class="topbar-status-dot"></div>
+            <span id="topbarStatusText">Monitoring</span>
+        </div>
+    </header>
+
+    <div class="content-chat-wrap">
+        <div class="content-area">
+
+            <!-- ═══ DASHBOARD PAGE ═══ -->
+            <div class="page active" id="page-dashboard">
+                <div class="grid-4" style="margin-bottom:16px">
+                    <div class="stat-card">
+                        <div class="stat-label"><svg class="stat-label-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>Seizure Probability</div>
+                        <div class="stat-value blue" id="riskNum">0.00</div>
+                        <div class="stat-sub" id="riskSub">Within normal range</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label"><svg class="stat-label-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>System State</div>
+                        <div id="statePillWrap"><span class="state-pill pill-normal" id="statePill">Normal</span></div>
+                        <div class="stat-sub" id="stateSub">Hits: <strong id="hitsCount">0</strong> / 5 consecutive</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label"><svg class="stat-label-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>Packet Rate</div>
+                        <div class="stat-value" id="mRate">0.0</div>
+                        <div class="stat-sub">Hz</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label"><svg class="stat-label-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>Inference Latency</div>
+                        <div class="stat-value" id="mLatency">0.0</div>
+                        <div class="stat-sub">ms</div>
+                    </div>
+                </div>
+
+                <!-- Chart -->
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title">Probability Timeline</div>
+                        <div style="display:flex;gap:6px;align-items:center">
+                            <button class="ctrl-btn ctrl-start" onclick="apiCtrl('start')" style="padding:7px 14px;font-size:12px"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none" width="14" height="14"><polygon points="5 3 19 12 5 21 5 3"/></svg>Start</button>
+                            <button class="ctrl-btn ctrl-stop" onclick="apiCtrl('stop')" style="padding:7px 14px;font-size:12px"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none" width="14" height="14"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>Stop</button>
+                            <button class="ctrl-btn ctrl-alert" onclick="apiCtrl('reset')" style="padding:7px 14px;font-size:12px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>Reset</button>
+                        </div>
+                    </div>
+                    <div class="chart-box"><canvas id="probChart"></canvas></div>
+                </div>
+
+                <!-- System Health + Features -->
+                <div class="grid-2">
+                    <div class="card">
+                        <div class="card-header">
+                            <div class="card-title">System Health</div>
+                            <span class="card-subtitle" id="healthStatus" style="color:var(--green);font-weight:600">Healthy</span>
+                        </div>
+                        <div class="metric-row"><span class="metric-name">Serial Connection</span><span class="metric-val" id="mDevice"><span class="dot dot-red"></span>Disconnected</span></div>
+                        <div class="metric-row"><span class="metric-name">Last Packet</span><span class="metric-val" id="mLastPkt">--</span></div>
+                        <div class="metric-row"><span class="metric-name">Dropout Counter</span><span class="metric-val" id="mDropouts">0</span></div>
+                        <div class="metric-row"><span class="metric-name">Cooldown Timer</span><span class="metric-val" id="mCooldown">--</span></div>
+                    </div>
+                    <div class="card">
+                        <div class="card-header">
+                            <div class="card-title">Signal Features</div>
+                            <span class="card-subtitle">live</span>
+                        </div>
+                        <div class="metric-row"><span class="metric-name">RMS</span><span class="metric-val" id="fRms">--</span></div>
+                        <div class="metric-row"><span class="metric-name">Variance</span><span class="metric-val" id="fVar">--</span></div>
+                        <div class="metric-row"><span class="metric-name">Peak-to-Peak</span><span class="metric-val" id="fP2p">--</span></div>
+                        <div class="metric-row"><span class="metric-name">Gyro RMS</span><span class="metric-val" id="fGyro">--</span></div>
+                        <div class="metric-row"><span class="metric-name">Heart Rate</span><span class="metric-val" id="fHr">--</span></div>
+                    </div>
+                </div>
+
+                <!-- Device Location Map -->
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title">Device Location</div>
+                        <div class="card-subtitle" id="mapSource"></div>
+                    </div>
+                    <div id="locationMap"></div>
+                    <div class="map-meta">
+                        <svg class="map-meta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                        <span class="map-address" id="mapAddress">Fetching location…</span>
+                        <span class="map-coords" id="mapCoords"></span>
+                    </div>
+                </div>
+
+                <!-- Recent Events -->
+                <div class="card">
+                    <div class="card-header"><div class="card-title">Recent Events</div></div>
+                    <div id="eventList"><div class="empty">No events recorded yet</div></div>
+                </div>
+
+            </div>
+
+            <!-- ═══ ANALYTICS PAGE ═══ -->
+            <div class="page" id="page-analytics">
+                <div class="grid-4" style="margin-bottom:16px">
+                    <div class="stat-card">
+                        <div class="stat-label">Session Duration</div>
+                        <div class="stat-value blue" id="anDuration">0m</div>
+                        <div class="stat-sub">since start</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">Avg Probability</div>
+                        <div class="stat-value" id="anAvgProb">0.00</div>
+                        <div class="stat-sub" id="anTrend"><span class="trend-badge trend-stable">Stable</span></div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">Peak Probability</div>
+                        <div class="stat-value red" id="anPeakProb">0.00</div>
+                        <div class="stat-sub">highest this session</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">Total Events</div>
+                        <div class="stat-value purple" id="anTotalEvents">0</div>
+                        <div class="stat-sub" id="anEventRate">0/hr</div>
+                    </div>
+                </div>
+
+                <!-- Session Trend Chart -->
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title">Session Probability Trend</div>
+                        <span class="card-subtitle">5-min rolling averages</span>
+                    </div>
+                    <div class="chart-box-lg"><canvas id="trendChart"></canvas></div>
+                </div>
+
+                <div class="grid-2">
+                    <!-- Risk Distribution -->
+                    <div class="card">
+                        <div class="card-header"><div class="card-title">Risk Distribution</div></div>
+                        <div id="riskDistBars">
+                            <div class="dist-bar-wrap">
+                                <div class="dist-bar-label"><span>Low Risk (&lt;30%)</span><span id="distLow">0%</span></div>
+                                <div class="dist-bar"><div class="dist-bar-fill" id="distLowBar" style="width:0%;background:var(--green)"></div></div>
+                            </div>
+                            <div class="dist-bar-wrap">
+                                <div class="dist-bar-label"><span>Medium Risk (30-70%)</span><span id="distMed">0%</span></div>
+                                <div class="dist-bar"><div class="dist-bar-fill" id="distMedBar" style="width:0%;background:var(--amber)"></div></div>
+                            </div>
+                            <div class="dist-bar-wrap">
+                                <div class="dist-bar-label"><span>High Risk (&gt;70%)</span><span id="distHigh">0%</span></div>
+                                <div class="dist-bar"><div class="dist-bar-fill" id="distHighBar" style="width:0%;background:var(--red)"></div></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- State Distribution -->
+                    <div class="card">
+                        <div class="card-header"><div class="card-title">State Distribution</div></div>
+                        <div id="stateDistBars">
+                            <div class="dist-bar-wrap">
+                                <div class="dist-bar-label"><span>Normal</span><span id="stNormal">0s</span></div>
+                                <div class="dist-bar"><div class="dist-bar-fill" id="stNormalBar" style="width:0%;background:var(--green)"></div></div>
+                            </div>
+                            <div class="dist-bar-wrap">
+                                <div class="dist-bar-label"><span>Suspected</span><span id="stSuspected">0s</span></div>
+                                <div class="dist-bar"><div class="dist-bar-fill" id="stSuspectedBar" style="width:0%;background:var(--amber)"></div></div>
+                            </div>
+                            <div class="dist-bar-wrap">
+                                <div class="dist-bar-label"><span>Triggered</span><span id="stTriggered">0s</span></div>
+                                <div class="dist-bar"><div class="dist-bar-fill" id="stTriggeredBar" style="width:0%;background:var(--red)"></div></div>
+                            </div>
+                            <div class="dist-bar-wrap">
+                                <div class="dist-bar-label"><span>Cooldown</span><span id="stCooldown">0s</span></div>
+                                <div class="dist-bar"><div class="dist-bar-fill" id="stCooldownBar" style="width:0%;background:var(--accent)"></div></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- State Transitions Log -->
+                <div class="card">
+                    <div class="card-header"><div class="card-title">State Transitions</div><span class="card-subtitle">recent changes</span></div>
+                    <div id="transitionsList"><div class="empty">No state transitions yet</div></div>
+                </div>
+            </div>
+
+            <!-- ═══ SYSTEM LOGS PAGE ═══ -->
+            <div class="page" id="page-logs">
+                <div class="card" style="padding-bottom:12px">
+                    <div class="log-summary-row">
+                        <div class="log-summary-card"><div class="log-summary-num" id="logTotal">0</div><div class="log-summary-label">Total Entries</div></div>
+                        <div class="log-summary-card" style="background:var(--red-bg)"><div class="log-summary-num" style="color:var(--red)" id="logTriggers">0</div><div class="log-summary-label">Triggers</div></div>
+                        <div class="log-summary-card" style="background:var(--amber-bg)"><div class="log-summary-num" style="color:var(--amber)" id="logWarnings">0</div><div class="log-summary-label">Warnings</div></div>
+                        <div class="log-summary-card" style="background:var(--accent-light)"><div class="log-summary-num" style="color:var(--accent)" id="logInfos">0</div><div class="log-summary-label">Info</div></div>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title">System Log</div>
+                        <div style="display:flex; gap:8px;">
+                            <button class="card-action" onclick="exportLogs()">Export CSV</button>
+                            <button class="card-action" onclick="clearLogs()">Clear</button>
+                        </div>
+                    </div>
+                    <div class="log-toolbar">
+                        <input type="text" class="log-search" id="logSearchInput" placeholder="Search logs..." oninput="refreshLogs()">
+                        <div class="log-filters">
+                            <button class="filter-chip active" onclick="filterLogs('all', this)">All</button>
+                            <button class="filter-chip" onclick="filterLogs('trigger', this)">Triggers</button>
+                            <button class="filter-chip" onclick="filterLogs('info', this)">Info</button>
+                            <button class="filter-chip" onclick="filterLogs('warn', this)">Warnings</button>
+                            <button class="filter-chip" onclick="filterLogs('medical', this)">Medical</button>
+                        </div>
+                    </div>
+                    <table class="log-table">
+                        <thead><tr><th>Time</th><th>Level</th><th>Source</th><th>Message</th><th>Details</th></tr></thead>
+                        <tbody id="logTableBody"><tr><td colspan="5" class="empty">Loading logs...</td></tr></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- ═══ SETTINGS PAGE ═══ -->
+            <div class="page" id="page-settings">
+                <!-- Account -->
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title">Account</div>
+                        <button class="card-action" onclick="signOut()" style="color:var(--red);border-color:var(--red-light)">Sign Out</button>
+                    </div>
+                    <div class="account-card">
+                        <div class="account-avatar" id="settingsAvatar">L</div>
+                        <div class="account-info">
+                            <div class="account-name" id="settingsName">User</div>
+                            <div class="account-email" id="settingsEmail">Not signed in</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Detection Parameters -->
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title">Detection Parameters</div>
+                        <button class="card-action primary" onclick="saveSettings()">Save Changes</button>
+                    </div>
+                    <div class="setting-row"><div><div class="setting-label">Seizure Threshold</div><div class="setting-desc">Probability value that counts as a "hit" (0.0 – 1.0)</div></div><input type="number" class="setting-input" id="setThreshold" value="0.7" step="0.05" min="0" max="1"></div>
+                    <div class="setting-row"><div><div class="setting-label">Consecutive Hits to Trigger</div><div class="setting-desc">Number of hits in a row before triggering alert</div></div><input type="number" class="setting-input" id="setHitsNeeded" value="5" step="1" min="1" max="20"></div>
+                    <div class="setting-row"><div><div class="setting-label">Inference Interval</div><div class="setting-desc">Seconds between each inference tick</div></div><input type="number" class="setting-input" id="setInterval" value="3.0" step="0.5" min="0.5" max="30"></div>
+                    <div class="setting-row"><div><div class="setting-label">Cooldown Duration</div><div class="setting-desc">Seconds of cooldown after a trigger</div></div><input type="number" class="setting-input" id="setCooldown" value="60" step="5" min="10" max="600"></div>
+                </div>
+
+                <!-- Serial Connection -->
+                <div class="card">
+                    <div class="card-header"><div class="card-title">Serial Connection</div></div>
+                    <div class="setting-row"><div><div class="setting-label">Serial Port</div><div class="setting-desc">Device path (e.g. /dev/tty.usbserial-xxx)</div></div><input type="text" class="setting-input" id="setSerialPort" value="auto" style="width:200px"></div>
+                    <div class="setting-row"><div><div class="setting-label">Baud Rate</div><div class="setting-desc">Serial communication speed</div></div><input type="number" class="setting-input" id="setBaudRate" value="115200" step="100"></div>
+                    <div class="setting-row"><div><div class="setting-label">Packet Timeout</div><div class="setting-desc">Seconds before marking device as disconnected</div></div><input type="number" class="setting-input" id="setPacketTimeout" value="2.0" step="0.5" min="0.5" max="30"></div>
+                </div>
+
+                <!-- Preferences -->
+                <div class="card">
+                    <div class="card-header"><div class="card-title">Preferences</div></div>
+                    <div class="setting-row"><div><div class="setting-label">Auto-start Monitoring</div><div class="setting-desc">Start monitoring when the server launches</div></div><div class="toggle-switch on" onclick="toggleSwitch(this)"></div></div>
+                    <div class="setting-row"><div><div class="setting-label">Sound Alerts</div><div class="setting-desc">Play sound on seizure trigger</div></div><div class="toggle-switch on" onclick="toggleSwitch(this)"></div></div>
+                    <div class="setting-row"><div><div class="setting-label">Session Logging</div><div class="setting-desc">Save JSONL log of each inference tick</div></div><div class="toggle-switch on" onclick="toggleSwitch(this)"></div></div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- ═══ RIGHT CHAT PANEL ═══ -->
+        <aside class="chat-panel">
+            <div class="chat-head">
+                <div class="chat-head-title">
+                    Assistant
+                    <span class="ai-badge local" id="aiBadge">Local</span>
+                </div>
+                <div class="chat-head-text">Ask about your session, events, system status, or analytics.</div>
+            </div>
+            <div class="chat-suggestions">
+                <button class="sug-btn" onclick="askQ('What is the current seizure risk?')">Seizure risk?</button>
+                <button class="sug-btn" onclick="askQ('Summarize recent events')">Recent events</button>
+                <button class="sug-btn" onclick="askQ('Show analytics & trends')">Analytics</button>
+                <button class="sug-btn" onclick="askQ('System health summary')">System health</button>
+                <button class="sug-btn" onclick="askQ('How does detection work?')">How it works</button>
+            </div>
+            <div class="chat-messages" id="chatMsgs">
+                <div class="msg bot">Hi! I can help you understand your monitoring data. Ask me about seizure risk, events, system health, analytics, or how detection works.</div>
+            </div>
+            <div class="chat-input-area">
+                <div class="chat-input-row">
+                    <input type="text" id="chatInput" placeholder="Ask a question..." onkeydown="if(event.key==='Enter')sendChat()">
+                    <button class="chat-send" onclick="sendChat()">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+                    </button>
+                </div>
+            </div>
+        </aside>
+    </div>
+</div>
+
+<script>
+// ═══ STATE ═══
+let ws, currentState = null, history = [];
+const MAX_HIST = 60;
+let systemLogs = [];
+let logFilter = 'all';
+let userInfo = JSON.parse(localStorage.getItem('lipsy_user') || 'null');
+let cachedEvents = [];
+let aiSource = 'local';
+
+// ═══ GOOGLE SSO ═══
+function getGoogleClientId() { return localStorage.getItem('lipsy_google_client_id') || ''; }
+
+function showSigninStep(step) {
+    document.getElementById('signinStep1').style.display = step === 1 ? 'block' : 'none';
+    document.getElementById('signinStep2').style.display = step === 2 ? 'block' : 'none';
+    document.getElementById('signinError').style.display = 'none';
+    const setupErr = document.getElementById('setupError');
+    if (setupErr) setupErr.style.display = 'none';
+}
+
+function googleSignIn() {
+    const clientId = getGoogleClientId();
+    if (!clientId) { showSigninStep(2); return; }
+    document.getElementById('signinError').style.display = 'none';
+    launchGoogleAuth(clientId);
+}
+
+function launchGoogleAuth(clientId) {
+    if (typeof google === 'undefined' || !google.accounts || !google.accounts.oauth2) {
+        showSigninError('signinError', 'Google Sign-In is loading. Please try again.');
+        setTimeout(() => launchGoogleAuth(clientId), 1000);
+        return;
+    }
+    try {
+        const client = google.accounts.oauth2.initTokenClient({
+            client_id: clientId, scope: 'openid email profile',
+            callback: (tokenResponse) => {
+                if (tokenResponse.error) { showSigninError('signinError', 'Google sign-in failed.'); return; }
+                if (tokenResponse.access_token) fetchGoogleProfile(tokenResponse.access_token);
+            },
+            error_callback: (err) => { if (err.type !== 'popup_closed') showSigninError('signinError', 'Google sign-in failed.'); }
+        });
+        client.requestAccessToken();
+    } catch (e) { showSigninError('signinError', 'Could not launch Google Sign-In.'); }
+}
+
+function fetchGoogleProfile(accessToken) {
+    fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: 'Bearer ' + accessToken } })
+    .then(r => r.json()).then(info => {
+        completeSignIn({ name: info.name || info.email, email: info.email, avatar: info.picture || null, provider: 'google', initials: (info.name || info.email).split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() });
+    }).catch(() => showSigninError('signinError', 'Failed to fetch Google profile.'));
+}
+
+function showSigninError(id, msg) { const el = document.getElementById(id); if (el) { el.textContent = msg; el.style.display = 'block'; } }
+
+function saveGoogleClientId() {
+    const cid = document.getElementById('googleClientIdInput').value.trim();
+    if (!cid || !cid.includes('.apps.googleusercontent.com')) { showSigninError('setupError', 'Enter a valid Client ID.'); return; }
+    localStorage.setItem('lipsy_google_client_id', cid);
+    showSigninStep(1);
+    setTimeout(() => launchGoogleAuth(cid), 300);
+}
+
+function saveGoogleClientIdFromSettings() {
+    const cid = document.getElementById('setGoogleClientId').value.trim();
+    if (!cid) return;
+    localStorage.setItem('lipsy_google_client_id', cid);
+    flashBtn(document.querySelector('#page-settings .card:nth-child(3) .card-action.primary'));
+}
+
+// ═══ AUTH ═══
+function checkAuth() {
+    if (userInfo) { document.getElementById('signinOverlay').classList.add('hidden'); updateUserUI(); }
+    else showSigninStep(1);
+    const savedCid = getGoogleClientId();
+    if (savedCid) {
+        const s1 = document.getElementById('setGoogleClientId'); if (s1) s1.value = savedCid;
+        const s2 = document.getElementById('googleClientIdInput'); if (s2) s2.value = savedCid;
+    }
+}
+
+function emailSignIn() {
+    const email = document.getElementById('signinEmail').value.trim();
+    if (!email || !email.includes('@')) { showSigninError('signinError', 'Enter a valid email.'); return; }
+    const name = email.split('@')[0].replace(/[._]/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+    completeSignIn({ name, email, avatar: null, provider: 'email', initials: name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() });
+}
+
+function completeSignIn(user) {
+    userInfo = user;
+    localStorage.setItem('lipsy_user', JSON.stringify(user));
+    document.getElementById('signinOverlay').classList.add('hidden');
+    updateUserUI();
+}
+
+function signOut() {
+    userInfo = null; localStorage.removeItem('lipsy_user');
+    document.getElementById('signinOverlay').classList.remove('hidden'); updateUserUI();
+}
+
+function updateUserUI() {
+    const n = [document.getElementById('sidebarUserName'), document.getElementById('settingsName')];
+    const e = [document.getElementById('sidebarUserEmail'), document.getElementById('settingsEmail')];
+    const a = [document.getElementById('sidebarAvatar'), document.getElementById('settingsAvatar')];
+    if (userInfo) {
+        n.forEach(el => el.textContent = userInfo.name);
+        e.forEach(el => el.textContent = userInfo.email);
+        a.forEach(el => { if (userInfo.avatar) el.innerHTML = `<img src="${userInfo.avatar}">`; else el.textContent = userInfo.initials || 'U'; });
+    } else {
+        n.forEach(el => el.textContent = 'User');
+        e.forEach(el => el.textContent = 'Not signed in');
+        a.forEach(el => el.textContent = 'L');
+    }
+}
+
+// ═══ NAVIGATION ═══
+function showPage(name, btn) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    const pg = document.getElementById('page-' + name);
+    if (pg) pg.classList.add('active');
+    document.querySelectorAll('.sidebar-nav .nav-item').forEach(n => n.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+    else document.querySelector(`.nav-item[data-page="${name}"]`)?.classList.add('active');
+    const titles = { dashboard: 'Dashboard', analytics: 'Analytics', logs: 'System Logs', settings: 'Settings' };
+    document.getElementById('pageTitle').textContent = titles[name] || 'Dashboard';
+    if (name === 'logs') refreshLogs();
+    if (name === 'settings') loadSettings();
+    if (name === 'analytics') loadAnalytics();
+    document.querySelector('.content-area').scrollTop = 0;
+}
+
+// ═══ CHART ─ Probability Timeline ═══
+const ctx = document.getElementById('probChart').getContext('2d');
+const chart = new Chart(ctx, {
+    type: 'line',
+    data: {
+        labels: [],
+        datasets: [{
+            label: 'Probability', data: [], borderColor: '#2563eb', backgroundColor: 'rgba(37,99,235,0.06)',
+            borderWidth: 2, fill: true, tension: 0.4, pointRadius: 0, pointHoverRadius: 3, pointHoverBackgroundColor: '#2563eb'
+        }, {
+            label: 'Threshold', data: [], borderColor: '#e2e8f0', borderWidth: 1.5, borderDash: [6, 4], fill: false, pointRadius: 0
+        }]
+    },
+    options: {
+        responsive: true, maintainAspectRatio: false,
+        interaction: { intersect: false, mode: 'index' },
+        plugins: {
+            legend: { display: true, position: 'top', labels: { usePointStyle: true, padding: 20, font: { size: 11, family: 'Inter', weight: '500' } } },
+            tooltip: { backgroundColor: '#0f172a', titleFont: { family: 'Inter', weight: '600' }, bodyFont: { family: 'Inter' }, padding: 10, cornerRadius: 8 }
+        },
+        scales: {
+            y: { min: 0, max: 1, ticks: { stepSize: 0.2, font: { size: 11, family: 'Inter' }, color: '#94a3b8' }, grid: { color: '#f1f5f9' }, border: { display: false } },
+            x: { ticks: { font: { size: 11, family: 'Inter' }, maxTicksLimit: 8, color: '#94a3b8' }, grid: { color: '#f1f5f9' }, border: { display: false } }
+        }
+    }
+});
+
+// ═══ CHART ─ Session Trend ═══
+let trendChart = null;
+function initTrendChart() {
+    const tctx = document.getElementById('trendChart').getContext('2d');
+    trendChart = new Chart(tctx, {
+        type: 'line',
+        data: {
+            labels: [],
+            datasets: [{
+                label: 'Avg Probability', data: [], borderColor: '#2563eb', backgroundColor: 'rgba(37,99,235,0.08)',
+                borderWidth: 2, fill: true, tension: 0.4, pointRadius: 2, pointHoverRadius: 4, pointBackgroundColor: '#2563eb'
+            }, {
+                label: 'Peak', data: [], borderColor: '#ef4444', borderWidth: 1.5, borderDash: [4, 4],
+                fill: false, pointRadius: 0
+            }]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            interaction: { intersect: false, mode: 'index' },
+            plugins: {
+                legend: { display: true, position: 'top', labels: { usePointStyle: true, padding: 20, font: { size: 11, family: 'Inter' } } },
+                tooltip: { backgroundColor: '#0f172a', padding: 10, cornerRadius: 8 }
+            },
+            scales: {
+                y: { min: 0, max: 1, ticks: { stepSize: 0.2, font: { size: 11 }, color: '#94a3b8' }, grid: { color: '#f1f5f9' }, border: { display: false } },
+                x: { ticks: { font: { size: 11 }, color: '#94a3b8' }, grid: { color: '#f1f5f9' }, border: { display: false } }
+            }
+        }
+    });
+}
+initTrendChart();
+
+// ═══ WEBSOCKET ═══
+function connectWS() {
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    ws = new WebSocket(`${proto}//${location.host}/ws`);
+    ws.onmessage = e => { currentState = JSON.parse(e.data); updateUI(currentState); };
+    ws.onclose = () => setTimeout(connectWS, 2000);
+    ws.onerror = () => {};
+}
+
+function updateUI(s) {
+    const numEl = document.getElementById('riskNum');
+    numEl.textContent = s.p_seizure.toFixed(2);
+    numEl.className = 'stat-value ' + (s.p_seizure >= 0.7 ? 'red' : s.p_seizure >= 0.4 ? 'amber' : 'blue');
+    const riskSub = document.getElementById('riskSub');
+    if (s.p_seizure >= 0.7) riskSub.textContent = 'Above threshold — alert active';
+    else if (s.p_seizure >= 0.4) riskSub.textContent = 'Elevated activity detected';
+    else riskSub.textContent = 'Within normal range';
+    const pill = document.getElementById('statePill');
+    pill.textContent = s.state.charAt(0).toUpperCase() + s.state.slice(1);
+    pill.className = 'state-pill pill-' + s.state;
+    document.getElementById('hitsCount').textContent = s.consecutive_hits;
+    document.getElementById('mRate').textContent = s.packet_rate_hz.toFixed(1);
+    document.getElementById('mLatency').textContent = s.inference_latency_ms.toFixed(1);
+    const statusEl = document.getElementById('topbarStatus');
+    const statusText = document.getElementById('topbarStatusText');
+    if (s.state === 'triggered') { statusEl.className = 'topbar-status offline'; statusText.textContent = 'ALERT'; }
+    else { statusEl.className = 'topbar-status live'; statusText.textContent = 'Monitoring'; }
+    const conn = s.device_connected;
+    document.getElementById('mDevice').innerHTML = `<span class="dot ${conn ? 'dot-green' : 'dot-red'}"></span>${conn ? 'Connected' : 'Disconnected'}`;
+    document.getElementById('healthStatus').innerHTML = conn ? '<span style="color:var(--green)">Healthy</span>' : '<span style="color:var(--text-muted)">No Device</span>';
+    document.getElementById('mLastPkt').textContent = s.last_packet_time > 0 ? (Date.now()/1000 - s.last_packet_time).toFixed(1)+'s ago' : '--';
+    document.getElementById('mDropouts').textContent = s.dropout_count;
+    document.getElementById('mCooldown').textContent = s.cooldown_remaining_s > 0 ? s.cooldown_remaining_s.toFixed(0)+'s' : '--';
+    if (s.features) {
+        document.getElementById('fRms').textContent = (s.features.rms || 0).toFixed(3);
+        document.getElementById('fVar').textContent = (s.features.var || 0).toFixed(3);
+        document.getElementById('fP2p').textContent = (s.features.p2p || 0).toFixed(3);
+        document.getElementById('fGyro').textContent = (s.features.gyro_rms || 0).toFixed(3);
+        document.getElementById('fHr').textContent = (s.features.heart_rate || 0).toFixed(0) + ' bpm';
+    }
+    const now = Date.now() / 1000;
+    history.push({ ts: s.ts, p: s.p_seizure });
+    while (history.length && now - history[0].ts > MAX_HIST) history.shift();
+    chart.data.labels = history.map(h => (now - h.ts).toFixed(0) + 's');
+    chart.data.datasets[0].data = history.map(h => h.p);
+    chart.data.datasets[1].data = Array(history.length).fill(0.7);
+    chart.update('none');
+    addLog(s);
+}
+
+// ═══ EVENTS ═══
+async function loadEvents() {
+    try {
+        const res = await fetch('/events');
+        const events = await res.json();
+        cachedEvents = events;
+        const el = document.getElementById('eventList');
+        if (!events.length) { el.innerHTML = '<div class="empty">No events recorded yet</div>'; return; }
+        el.innerHTML = events.slice().reverse().slice(0, 8).map(ev => {
+            const t = new Date(ev.timestamp * 1000);
+            const loc = ev.location || {};
+            const locStr = loc.address ? loc.address : (loc.city ? [loc.city, loc.region].filter(Boolean).join(', ') : '');
+            return `<div class="event-row">
+                <div class="event-dot" style="background:${ev.false_alarm ? 'var(--amber)' : 'var(--red)'}"></div>
+                <div class="event-info">
+                    <div class="event-title">Seizure Trigger${ev.false_alarm ? ' <span class="event-badge badge-false-alarm">False Alarm</span>' : ''}</div>
+                    <div class="event-meta">${t.toLocaleTimeString()} · Peak: ${(ev.peak_prob * 100).toFixed(1)}% · Duration: ${ev.duration.toFixed(1)}s${locStr ? ' · ' + locStr : ''}</div>
+                </div>
+            </div>`;
+        }).join('');
+    } catch (e) {}
+}
+
+// ═══ MEDICATIONS ═══
+async function loadMedications() {
+    try {
+        const res = await fetch('/api/medications');
+        const meds = await res.json();
+        document.getElementById('medCount').textContent = meds.length + ' entries';
+        const el = document.getElementById('medList');
+        if (!meds.length) { el.innerHTML = '<div class="empty" style="padding:16px 0">No medications logged</div>'; return; }
+        el.innerHTML = meds.slice().reverse().slice(0, 5).map(m => `
+            <div class="med-row">
+                <div class="med-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.5 1.5H8.25A2.25 2.25 0 006 3.75v16.5a2.25 2.25 0 002.25 2.25h7.5A2.25 2.25 0 0018 20.25V3.75a2.25 2.25 0 00-2.25-2.25H13.5m-3 0V3h3V1.5m-3 0h3m-3 5.25h3"/></svg></div>
+                <div class="med-info"><div class="med-name">${m.name}</div><div class="med-detail">${m.dose}${m.notes ? ' · ' + m.notes : ''}</div></div>
+                <div class="med-time">${m.time}</div>
+            </div>
+        `).join('');
+    } catch (e) {}
+}
+
+async function addMedication() {
+    const name = document.getElementById('medName').value.trim();
+    const dose = document.getElementById('medDose').value.trim();
+    if (!name) return;
+    try {
+        await fetch('/api/medications', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, dose }) });
+        document.getElementById('medName').value = '';
+        document.getElementById('medDose').value = '';
+        loadMedications();
+        // Also add to system logs
+        systemLogs.unshift({ time: new Date().toLocaleTimeString(), level: 'medical', source: 'user', msg: `Medication logged: ${name} ${dose}`, detail: '' });
+    } catch (e) {}
+}
+
+// ═══ CONTROLS ═══
+let pipelinePaused = false;
+async function apiCtrl(action) {
+    try {
+        const r = await fetch('/control/' + action, { method: 'POST' });
+        const d = await r.json();
+        loadEvents();
+        // Update UI based on action
+        if (action === 'start') {
+            pipelinePaused = false;
+            const sb = document.getElementById('topbarStatus');
+            const st = document.getElementById('topbarStatusText');
+            sb.className = 'topbar-status live'; st.textContent = 'Monitoring';
+            flashCtrlBtn('start', 'Started');
+        } else if (action === 'stop') {
+            pipelinePaused = true;
+            const sb = document.getElementById('topbarStatus');
+            const st = document.getElementById('topbarStatusText');
+            sb.className = 'topbar-status offline'; st.textContent = 'Paused';
+            // Reset dashboard displays
+            document.getElementById('riskNum').textContent = '—';
+            document.getElementById('riskNum').className = 'stat-value';
+            document.getElementById('riskSub').textContent = 'Pipeline paused';
+            const pill = document.getElementById('statePill');
+            pill.textContent = 'Paused'; pill.className = 'state-pill pill-cooldown';
+            flashCtrlBtn('stop', 'Stopped');
+        } else if (action === 'reset') {
+            const pill = document.getElementById('statePill');
+            pill.textContent = 'Normal'; pill.className = 'state-pill pill-normal';
+            document.getElementById('hitsCount').textContent = '0';
+            document.getElementById('mCooldown').textContent = '--';
+            flashCtrlBtn('reset', 'Reset');
+        } else if (action === 'simulate') {
+            flashCtrlBtn('simulate', 'Sent');
+        } else if (action === 'calibrate') {
+            flashCtrlBtn('calibrate', 'Done');
+        }
+    } catch (e) {}
+}
+function flashCtrlBtn(action, label) {
+    const sel = { start: '.ctrl-start', stop: '.ctrl-stop', reset: '.ctrl-alert' }[action];
+    if (!sel) return;
+    const btn = document.querySelector(sel);
+    if (!btn) return;
+    const orig = btn.innerHTML;
+    btn.textContent = label;
+    btn.style.opacity = '0.7';
+    setTimeout(() => { btn.innerHTML = orig; btn.style.opacity = ''; }, 1500);
+}
+
+function exportSession() { exportLogs(); }
+
+// ═══ SYSTEM LOGS ═══
+function addLog(s) {
+    // Only log when probability exceeds the seizure threshold
+    const thresh = parseFloat(document.getElementById('setThreshold')?.value) || 0.7;
+    if (s.p_seizure < thresh) return;
+    const entry = {
+        time: new Date().toLocaleTimeString(),
+        level: s.state === 'triggered' ? 'trigger' : 'warn',
+        source: 'inference',
+        msg: s.state === 'triggered' ? 'Seizure trigger activated' :
+             `Seizure activity detected (p=${(s.p_seizure * 100).toFixed(1)}%)`,
+        detail: `Prob: ${s.p_seizure.toFixed(4)} | Hits: ${s.consecutive_hits} | Rate: ${s.packet_rate_hz.toFixed(1)}Hz | Latency: ${s.inference_latency_ms.toFixed(1)}ms`
+    };
+    systemLogs.unshift(entry);
+    if (systemLogs.length > 500) systemLogs.pop();
+}
+
+function refreshLogs() {
+    const search = (document.getElementById('logSearchInput')?.value || '').toLowerCase();
+    const tbody = document.getElementById('logTableBody');
+    let filtered = logFilter === 'all' ? systemLogs : systemLogs.filter(l => l.level === logFilter);
+    if (search) filtered = filtered.filter(l => l.msg.toLowerCase().includes(search) || l.detail.toLowerCase().includes(search) || l.source.toLowerCase().includes(search));
+    // Update summary counts
+    document.getElementById('logTotal').textContent = systemLogs.length;
+    document.getElementById('logTriggers').textContent = systemLogs.filter(l => l.level === 'trigger').length;
+    document.getElementById('logWarnings').textContent = systemLogs.filter(l => l.level === 'warn').length;
+    document.getElementById('logInfos').textContent = systemLogs.filter(l => l.level === 'info').length;
+    if (!filtered.length) { tbody.innerHTML = '<tr><td colspan="5" class="empty">No logs to display</td></tr>'; return; }
+    tbody.innerHTML = filtered.slice(0, 100).map(l => `
+        <tr>
+            <td style="white-space:nowrap;font-variant-numeric:tabular-nums">${l.time}</td>
+            <td><span class="log-level level-${l.level}">${l.level}</span></td>
+            <td style="color:var(--text-muted);font-size:12px">${l.source || 'system'}</td>
+            <td>${l.msg}</td>
+            <td style="color:var(--text-muted);font-size:12px">${l.detail}</td>
+        </tr>
+    `).join('');
+}
+
+function filterLogs(level, btn) {
+    logFilter = level;
+    document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+    btn.classList.add('active');
+    refreshLogs();
+}
+
+function exportLogs() {
+    const csv = 'Time,Level,Source,Message,Details\n' + systemLogs.map(l =>
+        `"${l.time}","${l.level}","${l.source || 'system'}","${l.msg}","${l.detail}"`
+    ).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = 'lipsy-logs-' + new Date().toISOString().slice(0, 10) + '.csv'; a.click();
+}
+
+function clearLogs() { systemLogs = []; refreshLogs(); }
+
+// ═══ ANALYTICS ═══
+async function loadAnalytics() {
+    try {
+        const res = await fetch('/api/analytics');
+        const a = await res.json();
+
+        // Duration
+        const mins = Math.floor(a.session_duration_s / 60);
+        const hrs = Math.floor(mins / 60);
+        document.getElementById('anDuration').textContent = hrs > 0 ? `${hrs}h ${mins % 60}m` : `${mins}m`;
+
+        // Avg Probability
+        const avgEl = document.getElementById('anAvgProb');
+        avgEl.textContent = (a.avg_probability * 100).toFixed(1) + '%';
+        avgEl.className = 'stat-value ' + (a.avg_probability >= 0.7 ? 'red' : a.avg_probability >= 0.3 ? 'amber' : 'green');
+
+        // Trend
+        const trendEl = document.getElementById('anTrend');
+        if (a.trend === 'increasing') trendEl.innerHTML = '<span class="trend-badge trend-up">↑ Increasing</span>';
+        else if (a.trend === 'decreasing') trendEl.innerHTML = '<span class="trend-badge trend-down">↓ Decreasing</span>';
+        else trendEl.innerHTML = '<span class="trend-badge trend-stable">→ Stable</span>';
+
+        // Peak
+        document.getElementById('anPeakProb').textContent = (a.peak_probability * 100).toFixed(1) + '%';
+
+        // Events
+        document.getElementById('anTotalEvents').textContent = a.total_events;
+        document.getElementById('anEventRate').textContent = a.event_rate_per_hour.toFixed(1) + '/hr';
+
+        // Risk distribution bars
+        document.getElementById('distLow').textContent = (a.risk_distribution.low * 100).toFixed(0) + '%';
+        document.getElementById('distMed').textContent = (a.risk_distribution.medium * 100).toFixed(0) + '%';
+        document.getElementById('distHigh').textContent = (a.risk_distribution.high * 100).toFixed(0) + '%';
+        document.getElementById('distLowBar').style.width = (a.risk_distribution.low * 100) + '%';
+        document.getElementById('distMedBar').style.width = (a.risk_distribution.medium * 100) + '%';
+        document.getElementById('distHighBar').style.width = (a.risk_distribution.high * 100) + '%';
+
+        // State distribution bars
+        const sd = a.state_distribution;
+        const totalTime = Object.values(sd).reduce((a, b) => a + b, 0) || 1;
+        document.getElementById('stNormal').textContent = sd.normal.toFixed(0) + 's';
+        document.getElementById('stSuspected').textContent = sd.suspected.toFixed(0) + 's';
+        document.getElementById('stTriggered').textContent = sd.triggered.toFixed(0) + 's';
+        document.getElementById('stCooldown').textContent = sd.cooldown.toFixed(0) + 's';
+        document.getElementById('stNormalBar').style.width = (sd.normal / totalTime * 100) + '%';
+        document.getElementById('stSuspectedBar').style.width = (sd.suspected / totalTime * 100) + '%';
+        document.getElementById('stTriggeredBar').style.width = (sd.triggered / totalTime * 100) + '%';
+        document.getElementById('stCooldownBar').style.width = (sd.cooldown / totalTime * 100) + '%';
+
+        // Trend chart
+        if (trendChart && a.rolling_averages.length) {
+            trendChart.data.labels = a.rolling_averages.map((r, i) => `${(i * 5)}m`);
+            trendChart.data.datasets[0].data = a.rolling_averages.map(r => r.avg);
+            trendChart.data.datasets[1].data = a.rolling_averages.map(r => r.max);
+            trendChart.update('none');
+        }
+
+        // State transitions
+        const trEl = document.getElementById('transitionsList');
+        if (a.state_transitions && a.state_transitions.length) {
+            trEl.innerHTML = a.state_transitions.slice().reverse().slice(0, 15).map(tr => {
+                const t = new Date(tr.ts * 1000);
+                return `<div class="event-row">
+                    <div class="event-dot" style="background:${tr.to === 'triggered' ? 'var(--red)' : tr.to === 'suspected' ? 'var(--amber)' : tr.to === 'cooldown' ? 'var(--accent)' : 'var(--green)'}"></div>
+                    <div class="event-info">
+                        <div class="event-title">${tr.from} → ${tr.to}</div>
+                        <div class="event-meta">${t.toLocaleTimeString()} · Prob: ${(tr.p_seizure * 100).toFixed(1)}%</div>
+                    </div>
+                </div>`;
+            }).join('');
+        } else {
+            trEl.innerHTML = '<div class="empty">No state transitions yet</div>';
+        }
+    } catch (e) { console.error('Analytics load error:', e); }
+}
+
+// ═══ SETTINGS ═══
+async function loadSettings() {
+    try {
+        const r = await fetch('/settings');
+        const s = await r.json();
+        document.getElementById('setThreshold').value = s.threshold;
+        document.getElementById('setHitsNeeded').value = s.consecutive_hits_needed;
+        document.getElementById('setInterval').value = s.inference_interval;
+        document.getElementById('setCooldown').value = s.cooldown_duration;
+        document.getElementById('setSerialPort').value = s.serial_port;
+        document.getElementById('setBaudRate').value = s.baud_rate;
+        document.getElementById('setPacketTimeout').value = s.packet_timeout;
+    } catch (e) {}
+}
+
+async function saveSettings() {
+    const body = {
+        threshold: parseFloat(document.getElementById('setThreshold').value),
+        consecutive_hits_needed: parseInt(document.getElementById('setHitsNeeded').value),
+        inference_interval: parseFloat(document.getElementById('setInterval').value),
+        cooldown_duration: parseInt(document.getElementById('setCooldown').value),
+        serial_port: document.getElementById('setSerialPort').value,
+        baud_rate: parseInt(document.getElementById('setBaudRate').value),
+        packet_timeout: parseFloat(document.getElementById('setPacketTimeout').value)
+    };
+    try {
+        await fetch('/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        flashBtn(document.querySelector('#page-settings .card:nth-child(2) .card-action.primary'));
+    } catch (e) { alert('Failed to save.'); }
+}
+
+function toggleSwitch(el) { el.classList.toggle('on'); }
+
+function flashBtn(btn) {
+    if (!btn) return;
+    const orig = btn.textContent;
+    btn.textContent = 'Saved'; btn.style.background = 'var(--green)'; btn.style.borderColor = 'var(--green)';
+    setTimeout(() => { btn.textContent = orig; btn.style.background = ''; btn.style.borderColor = ''; }, 2000);
+}
+
+// ═══ AI CHAT ═══
+function addMsg(role, text, source) {
+    const el = document.getElementById('chatMsgs');
+    const d = document.createElement('div');
+    d.className = 'msg ' + (role === 'user' ? 'user' : 'bot');
+    if (role === 'typing') { d.className = 'msg typing'; d.textContent = text; }
+    else {
+        let content = text;
+        if (source && role === 'bot') content += `\n<span class="source-tag">Lipsy AI</span>`;
+        d.innerHTML = content.replace(/\n/g, '<br>');
+    }
+    el.appendChild(d);
+    el.scrollTop = el.scrollHeight;
+    return d;
+}
+
+function askQ(q) { document.getElementById('chatInput').value = q; sendChat(); }
+
+async function sendChat() {
+    const input = document.getElementById('chatInput');
+    const q = input.value.trim();
+    if (!q) return;
+    addMsg('user', q);
+    input.value = '';
+
+    // Show typing indicator
+    const typingEl = addMsg('typing', 'Thinking...');
+
+    try {
+        const res = await fetch('/api/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ question: q })
+        });
+        const data = await res.json();
+        typingEl.remove();
+        addMsg('bot', data.response, data.source);
+    } catch (e) {
+        typingEl.remove();
+        addMsg('bot', 'Sorry, I couldn\'t process that request. Please try again.', 'error');
+    }
+}
+
+// ═══ LOCATION MAP ═══
+let locMap = null, locMarker = null;
+
+function initLocationMap() {
+    locMap = L.map('locationMap', { zoomControl: true, attributionControl: false }).setView([39.83, -98.58], 4);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap'
+    }).addTo(locMap);
+    fetchLocation();
+    setInterval(fetchLocation, 60000);
+}
+
+async function fetchLocation() {
+    try {
+        const res = await fetch('/api/location');
+        if (!res.ok) return;
+        const loc = await res.json();
+        const lat = loc.latitude, lon = loc.longitude;
+        if (lat == null || lon == null) return;
+
+        if (locMarker) {
+            locMarker.setLatLng([lat, lon]);
+        } else {
+            locMarker = L.marker([lat, lon]).addTo(locMap);
+        }
+        locMarker.bindPopup(`<b>Device Location</b><br>${loc.address || loc.city || 'Unknown'}`);
+        locMap.setView([lat, lon], 15);
+
+        const addrEl = document.getElementById('mapAddress');
+        const coordEl = document.getElementById('mapCoords');
+        const srcEl = document.getElementById('mapSource');
+        if (addrEl) addrEl.textContent = loc.address || [loc.city, loc.region].filter(Boolean).join(', ') || 'Unknown';
+        if (coordEl) coordEl.textContent = `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+        if (srcEl) srcEl.textContent = loc.source === 'ip' ? 'IP geolocation' : loc.source || '';
+    } catch (e) {}
+}
+
+// ═══ INIT ═══
+checkAuth();
+if (new URLSearchParams(window.location.search).has('dev')) {
+    document.getElementById('signinOverlay').classList.add('hidden');
+}
+connectWS();
+loadEvents();
+setInterval(loadEvents, 5000);
+initLocationMap();
+</script>
+</body>
+</html>
